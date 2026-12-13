@@ -20,25 +20,21 @@ void BackverbLookAndFeel::drawRotarySlider (juce::Graphics& g, int x, int y, int
     auto centre = bounds.getCentre();
     auto angle  = rotaryStartAngle + sliderPos * (rotaryEndAngle - rotaryStartAngle);
 
-    // Ic daire
     g.setColour (juce::Colour (0xff160f22));
     g.fillEllipse (centre.x - radius, centre.y - radius, radius * 2.0f, radius * 2.0f);
 
-    // Arka halka
     juce::Path bgArc;
     bgArc.addCentredArc (centre.x, centre.y, radius - 2.0f, radius - 2.0f, 0.0f,
                          rotaryStartAngle, rotaryEndAngle, true);
     g.setColour (juce::Colour (0xff2e2142));
     g.strokePath (bgArc, juce::PathStrokeType (3.0f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
 
-    // Parlak mor aktif yay
     juce::Path valArc;
     valArc.addCentredArc (centre.x, centre.y, radius - 2.0f, radius - 2.0f, 0.0f,
                           rotaryStartAngle, angle, true);
     g.setColour (juce::Colour (0xffd896ff));
     g.strokePath (valArc, juce::PathStrokeType (3.2f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
 
-    // Ibresi
     juce::Path pointer;
     auto pLen = radius * 0.65f;
     pointer.addRoundedRectangle (-1.5f, -pLen, 3.0f, pLen * 0.55f, 1.5f);
@@ -95,7 +91,7 @@ BackverbAudioProcessorEditor::BackverbAudioProcessorEditor (BackverbAudioProcess
     styleTransport (captureBtn, juce::Colour (0xffe0c3fc), juce::Colour (0xff120a1f));
     styleTransport (playBtn,    juce::Colour (0xff1e152e), juce::Colours::white);
     styleTransport (previewBtn, juce::Colour (0xff1e152e), juce::Colours::white);
-    styleTransport (dragBtn,    juce::Colour (0xff271b3d), juce::Colour (0xffe0c3fc));
+    styleTransport (dragBtn,    juce::Colour (0xff1a1229), juce::Colour (0xff6e588c));
 
     captureBtn.onClick = [this] { audioProcessor.triggerCapture(); };
     playBtn.onClick    = [this] { audioProcessor.togglePlay(); };
@@ -105,6 +101,7 @@ BackverbAudioProcessorEditor::BackverbAudioProcessorEditor (BackverbAudioProcess
     addAndMakeVisible (playBtn);
     addAndMakeVisible (previewBtn);
     addAndMakeVisible (dragBtn);
+    dragBtn.addMouseListener (this, false);
 
     setupKnob (sizeKnob);
     setupKnob (toneKnob);
@@ -128,6 +125,7 @@ BackverbAudioProcessorEditor::BackverbAudioProcessorEditor (BackverbAudioProcess
 
 BackverbAudioProcessorEditor::~BackverbAudioProcessorEditor()
 {
+    dragBtn.removeMouseListener (this);
     stopTimer();
     setLookAndFeel (nullptr);
 }
@@ -161,19 +159,30 @@ void BackverbAudioProcessorEditor::timerCallback()
                        (audioProcessor.isPlaying.load() && audioProcessor.isLooping.load())
                        ? juce::Colour (0xff7b2cbf) : juce::Colour (0xff1e152e));
 
+    if (audioProcessor.hasCapture.load())
+    {
+        dragBtn.setColour (juce::TextButton::buttonColourId, juce::Colour (0xff7b2cbf));
+        dragBtn.setColour (juce::TextButton::textColourOffId, juce::Colours::white);
+    }
+    else
+    {
+        dragBtn.setColour (juce::TextButton::buttonColourId, juce::Colour (0xff1a1229));
+        dragBtn.setColour (juce::TextButton::textColourOffId, juce::Colour (0xff6e588c));
+    }
+
     repaint();
 }
 
 void BackverbAudioProcessorEditor::mouseDrag (const juce::MouseEvent& e)
 {
-    if (dragBtn.getBounds().contains (e.getMouseDownPosition()) && ! isDraggingDaw)
+    if (e.eventComponent == &dragBtn && ! isDraggingDaw && e.getDistanceFromDragStart() > 4)
     {
         if (audioProcessor.hasCapture.load())
         {
             isDraggingDaw = true;
             auto wavFile = audioProcessor.exportWavToTempFile();
             if (wavFile.existsAsFile())
-                performExternalDragDropOfFiles ({ wavFile.getFullPathName() }, false, this);
+                juce::DragAndDropContainer::performExternalDragDropOfFiles ({ wavFile.getFullPathName() }, false, &dragBtn);
             isDraggingDaw = false;
         }
     }
@@ -183,17 +192,14 @@ void BackverbAudioProcessorEditor::paint (juce::Graphics& g)
 {
     auto area = getLocalBounds().toFloat();
 
-    // Koyu mor arka plan gradyani
     juce::ColourGradient bgGrad (juce::Colour (0xff1a0f2e), area.getCentreX(), 80.0f,
                                  juce::Colour (0xff090510), area.getCentreX(), area.getBottom(), true);
     g.setGradientFill (bgGrad);
     g.fillRoundedRectangle (area, 16.0f);
 
-    // Dis neon cerceve
     g.setColour (juce::Colour (0xff6a359c).withAlpha (0.65f));
     g.drawRoundedRectangle (area.reduced (1.0f), 16.0f, 1.5f);
 
-    // Ust Logo Cubuklari
     int barHeights[] = { 12, 22, 32, 24, 14 };
     for (int i = 0; i < 5; ++i)
     {
@@ -202,7 +208,6 @@ void BackverbAudioProcessorEditor::paint (juce::Graphics& g)
         g.fillRoundedRectangle (28.0f + i * 6.0f, 42.0f - bh * 0.5f, 3.5f, static_cast<float> (bh), 1.8f);
     }
 
-    // Baslik: BACKVERB BY EFE
     g.setColour (juce::Colours::white);
     g.setFont (juce::FontOptions (22.0f, juce::Font::bold));
     g.drawText ("B A C K V E R B", 68, 22, 260, 26, juce::Justification::left);
@@ -211,7 +216,6 @@ void BackverbAudioProcessorEditor::paint (juce::Graphics& g)
     g.setFont (juce::FontOptions (10.5f, juce::Font::bold));
     g.drawText ("BY EFE  |  REVERSE REVERB. FASTER.", 69, 46, 280, 16, juce::Justification::left);
 
-    // BPM ve Time Sig kutulari
     g.setColour (juce::Colour (0xff191028));
     g.fillRoundedRectangle (420.0f, 26.0f, 75.0f, 30.0f, 8.0f);
     g.fillRoundedRectangle (505.0f, 26.0f, 85.0f, 30.0f, 8.0f);
@@ -234,14 +238,12 @@ void BackverbAudioProcessorEditor::paint (juce::Graphics& g)
     g.setFont (juce::FontOptions (11.0f, juce::Font::bold));
     g.drawText ("SOURCE", 28, 76, 65, 24, juce::Justification::left);
 
-    // Orta Dalga Formu Ekrani
     auto waveBox = juce::Rectangle<float> (28.0f, 112.0f, 564.0f, 175.0f);
     g.setColour (juce::Colour (0xff120b1f));
     g.fillRoundedRectangle (waveBox, 14.0f);
     g.setColour (juce::Colour (0xff583887).withAlpha (0.7f));
     g.drawRoundedRectangle (waveBox, 14.0f, 1.2f);
 
-    // Durum etiketi
     juce::String statusText = "NO CAPTURE";
     juce::Colour statusCol  = juce::Colour (0xff8a75a8);
     if (audioProcessor.isCapturing.load())
@@ -282,7 +284,6 @@ void BackverbAudioProcessorEditor::paint (juce::Graphics& g)
             g.fillRoundedRectangle (bx, midY - h, barW * 0.65f, h * 2.0f, 1.5f);
         }
 
-        // Oynatma veya Kayit Imleci
         float prog = audioProcessor.isCapturing.load() ? audioProcessor.getCaptureProgress()
                                                        : (audioProcessor.isPlaying.load() ? audioProcessor.getPlaybackProgress() : -1.0f);
         if (prog >= 0.0f)
@@ -293,7 +294,6 @@ void BackverbAudioProcessorEditor::paint (juce::Graphics& g)
         }
     }
 
-    // Kontrol Basliklari
     g.setColour (juce::Colour (0xffb69ed6));
     g.setFont (juce::FontOptions (11.0f, juce::Font::bold));
     g.drawText ("LENGTH",  32,  362, 95, 16, juce::Justification::centred);
@@ -303,7 +303,6 @@ void BackverbAudioProcessorEditor::paint (juce::Graphics& g)
     g.drawText ("TREMOLO", 408, 362, 84, 16, juce::Justification::centred);
     g.drawText ("LOW CUT", 512, 362, 76, 16, juce::Justification::centred);
 
-    // Alt Output Bolumu
     auto outPod = juce::Rectangle<float> (210.0f, 502.0f, 200.0f, 108.0f);
     g.setColour (juce::Colour (0xff150d24));
     g.fillRoundedRectangle (outPod, 18.0f);
