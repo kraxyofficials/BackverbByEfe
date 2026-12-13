@@ -338,9 +338,12 @@ juce::File BackverbAudioProcessor::exportWavToTempFile()
     if (! hasCapture.load() || N <= 1024)
         return {};
 
-    auto tempFile = juce::File::getSpecialLocation (juce::File::tempDirectory)
-                        .getChildFile ("Backverb_by_Efe.wav");
-    tempFile.deleteFile();
+    auto tempDir = juce::File::getSpecialLocation (juce::File::tempDirectory);
+    for (const auto& oldFile : tempDir.findChildFiles (juce::File::findFiles, false, "Backverb_by_Efe_*.wav"))
+        oldFile.deleteFile();
+
+    auto uniqueName = "Backverb_by_Efe_" + juce::String (juce::Time::getCurrentTime().toMilliseconds()) + ".wav";
+    auto tempFile = tempDir.getChildFile (uniqueName);
 
     juce::WavAudioFormat wavFormat;
     std::unique_ptr<juce::FileOutputStream> stream (tempFile.createOutputStream());
